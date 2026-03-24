@@ -18,6 +18,8 @@ interface WeatherData {
 
 export default function FarmSagePage() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null)
+  const [analysisResult, setAnalysisResult] = useState<string | null>(null)
+  const [analysisLoading, setAnalysisLoading] = useState(false)
   const [weather, setWeather] = useState<WeatherData>({ temperature: null, humidity: null, rainfall: null })
   const [weatherLoading, setWeatherLoading] = useState(true)
   const [weatherError, setWeatherError] = useState<string | null>(null)
@@ -112,9 +114,40 @@ export default function FarmSagePage() {
     if (file) {
       const reader = new FileReader()
       reader.onloadend = () => {
-        setSelectedImage(reader.result as string)
+        const imageData = reader.result as string
+        setSelectedImage(imageData)
+        handleImageAnalysis(imageData)
       }
       reader.readAsDataURL(file)
+    }
+  }
+
+  const handleImageAnalysis = async (imageData: string) => {
+    setAnalysisLoading(true)
+    setAnalysisResult(null)
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [],
+          language: selectedLanguage,
+          weatherContext: {
+            location: placeName,
+            temperature: weather.temperature,
+            humidity: weather.humidity,
+            rainfall: weather.rainfall,
+          },
+          image: imageData,
+        }),
+      })
+      const data = await res.json()
+      setAnalysisResult(data.error ? `Error: ${data.error}` : data.reply)
+    } catch (error) {
+      setAnalysisResult("Sorry, I couldn't analyze the image. Please try again.")
+      console.error("Image analysis error:", error)
+    } finally {
+      setAnalysisLoading(false)
     }
   }
 
@@ -327,18 +360,35 @@ export default function FarmSagePage() {
                     className="h-full w-full object-cover"
                   />
                 </div>
-                <div className="rounded-lg bg-primary/10 p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-semibold text-foreground">Analysis Result</p>
-                    <Badge className="bg-primary text-primary-foreground">95% Confidence</Badge>
+                {analysisLoading ? (
+                  <div className="rounded-lg bg-primary/10 p-4 space-y-2">
+                    <div className="flex items-center justify-center">
+                      <div className="flex gap-1 items-center">
+                        <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:0ms]" />
+                        <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:150ms]" />
+                        <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:300ms]" />
+                      </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground text-center">Analyzing image...</p>
                   </div>
-                  <p className="text-sm text-foreground font-medium">Early Blight Detected</p>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Recommendation: Remove affected leaves, apply copper-based fungicide, and ensure proper spacing for
-                    air circulation.
-                  </p>
-                </div>
-                <Button variant="outline" className="w-full bg-transparent" onClick={() => setSelectedImage(null)}>
+                ) : analysisResult ? (
+                  <div className="rounded-lg bg-primary/10 p-4 space-y-3">
+                    <p className="text-sm font-semibold text-foreground">Analysis Result</p>
+                    <div className="space-y-2">
+                      {analysisResult.split('\n').map((line, idx) => (
+                        line.trim() && (
+                          <div key={idx} className="text-sm text-foreground">
+                            {line}
+                          </div>
+                        )
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                <Button variant="outline" className="w-full bg-transparent" onClick={() => {
+                  setSelectedImage(null)
+                  setAnalysisResult(null)
+                }}>
                   Analyze Another Image
                 </Button>
               </div>
